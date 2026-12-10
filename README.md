@@ -1,4 +1,4 @@
-# GTA 6 Progress
+# Leonida Log
 
 A free web app for GTA 6 players: story mission guide with spoiler switch, side missions, the in-game 100% checklist, and a random encounter tracker. Players can use it without an account (saved in the browser) or sign in with Google, Discord or an email link to sync progress across devices.
 

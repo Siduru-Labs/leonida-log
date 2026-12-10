@@ -44,7 +44,7 @@ export default function App() {
     <>
       <header className="top">
         <div className="wrap bar">
-          <button className="brand" onClick={() => go('home')}><span className="sun" />GTA 6 Progress</button>
+          <button className="brand" onClick={() => go('home')}><span className="sun" />Leonida Log</button>
           <Account session={session} ready={ready} sync={prog.sync} onSignIn={() => setSignIn(true)} onSignOut={prog.signOutLocal} />
         </div>
         <nav className="wrap tabs" aria-label="Sections">
