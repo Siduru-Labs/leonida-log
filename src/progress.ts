@@ -109,8 +109,9 @@ export function useProgress(session: Session | null) {
     return { ...d, m }
   }), [update])
   const setCount = useCallback((id: string, n: number) => update(d => ({ ...d, c: { ...d.c, [id]: n } })), [update])
+  const setCounts = useCallback((counts: Record<string, number>) => update(d => ({ ...d, c: { ...d.c, ...counts } })), [update])
   const reset = useCallback(() => update(() => empty()), [update])
   const signOutLocal = useCallback(() => { const e = empty(); saveLocal(e); setP(e) }, [])
 
-  return { p, sync, toggle, markMany, setCount, reset, signOutLocal, replace: (d: Progress) => update(() => d) }
+  return { p, sync, toggle, markMany, setCount, setCounts, reset, signOutLocal, replace: (d: Progress) => update(() => d) }
 }

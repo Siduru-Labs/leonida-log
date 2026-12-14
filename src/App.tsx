@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { chapters, checklist, encounterCats, encounters, groups, missions, side, type Mission, type Row, type Side } from './content'
+import { chapters, checklist, encounters, groups, missions, side, type Mission, type Row, type Side } from './content'
+import Finder from './Finder'
+import ImportStats from './ImportStats'
 import { clean, useProgress, useSession, type Progress, type SyncState } from './progress'
 import { providers, supabase } from './supabase'
+import { has, Tick } from './ui'
 
 type View = 'home' | 'story' | 'side' | 'checklist' | 'encounters'
 const VIEWS: [View, string][] = [['home', 'Overview'], ['story', 'Story'], ['side', 'Side & activities'], ['checklist', '100% checklist'], ['encounters', 'Random encounters']]
@@ -11,7 +14,6 @@ const PROVIDER_NAMES: Record<string, string> = { google: 'Google', discord: 'Dis
 const pct = (n: number) => Math.round(n * 100)
 const fmt = (r: Row, n: number) => (r.money ? '$' : '') + n.toLocaleString('en-US')
 const frac = (p: Progress, r: Row) => Math.min(1, (p.c[r.id] ?? 0) / r.target)
-const has = (q: string, ...s: string[]) => !q || s.some(x => x.toLowerCase().includes(q))
 
 function usePref<T>(key: string, init: T) {
   const [v, setV] = useState<T>(() => { try { const s = localStorage.getItem(key); return s ? JSON.parse(s) : init } catch { return init } })
@@ -28,6 +30,22 @@ export default function App() {
   const [hideDone, setHideDone] = usePref('gta6web-hide', false)
   const [q, setQ] = useState('')
   const [signIn, setSignIn] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [undo, setUndo] = useState<{ msg: string; prev: Progress } | null>(null)
+  useEffect(() => { if (!undo) return; const t = window.setTimeout(() => setUndo(null), 8000); return () => window.clearTimeout(t) }, [undo])
+
+  // "I'm up to here": every story mission before this one is done. null = the whole story is done.
+  const upTo = (m: Mission | null) => {
+    const idx = m ? missions.indexOf(m) : missions.length
+    const ids = missions.slice(0, idx).map(x => x.id)
+    const added = ids.filter(id => !p.m[id]).length
+    setUndo({ msg: added ? `Marked ${added} mission${added === 1 ? '' : 's'} done${m ? ` before ${m.name}` : ''}.` : 'Nothing new to mark.', prev: p })
+    prog.markMany(ids, true)
+  }
+  const applyCounts = (counts: Record<string, number>) => {
+    setUndo({ msg: `Updated ${Object.keys(counts).length} checklist row${Object.keys(counts).length === 1 ? '' : 's'} from your screenshot.`, prev: p })
+    prog.setCounts(counts)
+  }
 
   const stats = useMemo(() => {
     const story = missions.filter(m => p.m[m.id]).length
@@ -60,11 +78,11 @@ export default function App() {
             {view !== 'checklist' && <label className="sw"><input type="checkbox" checked={hideDone} onChange={e => setHideDone(e.target.checked)} /> Hide done</label>}
           </div>
         )}
-        {view === 'home' && <Home stats={stats} go={go} signedIn={!!session} canSignIn={!!supabase} onSignIn={() => setSignIn(true)} p={p} replace={prog.replace} reset={prog.reset} />}
-        {view === 'story' && <Story p={p} q={q.trim().toLowerCase()} spoil={spoil} hideDone={hideDone} toggle={id => prog.toggle('m', id)} markMany={prog.markMany} next={stats.next} />}
+        {view === 'home' && <Home stats={stats} go={go} signedIn={!!session} canSignIn={!!supabase} onSignIn={() => setSignIn(true)} p={p} replace={prog.replace} reset={prog.reset} upTo={upTo} onImport={() => setImporting(true)} />}
+        {view === 'story' && <Story p={p} q={q.trim().toLowerCase()} spoil={spoil} hideDone={hideDone} toggle={id => prog.toggle('m', id)} markMany={prog.markMany} next={stats.next} upTo={upTo} />}
         {view === 'side' && <SideList p={p} q={q.trim().toLowerCase()} spoil={spoil} hideDone={hideDone} toggle={id => prog.toggle('m', id)} />}
-        {view === 'checklist' && <Checklist p={p} q={q.trim().toLowerCase()} setCount={prog.setCount} />}
-        {view === 'encounters' && <Encounters p={p} q={q.trim().toLowerCase()} hideDone={hideDone} toggle={id => prog.toggle('e', id)} />}
+        {view === 'checklist' && <Checklist p={p} q={q.trim().toLowerCase()} setCount={prog.setCount} onImport={() => setImporting(true)} />}
+        {view === 'encounters' && <Finder p={p} q={q.trim().toLowerCase()} hideDone={hideDone} toggle={id => prog.toggle('e', id)} />}
       </main>
 
       <footer className="wrap foot">
@@ -73,6 +91,8 @@ export default function App() {
       </footer>
 
       {signIn && <SignIn onClose={() => setSignIn(false)} />}
+      {importing && <ImportStats p={p} apply={applyCounts} onClose={() => setImporting(false)} />}
+      {undo && <div className="toast" role="status">{undo.msg} <button className="link" onClick={() => { prog.replace(undo.prev); setUndo(null) }}>Undo</button></div>}
     </>
   )
 }
@@ -133,10 +153,12 @@ function Meter({ label, value, detail, onClick }: { label: string; value: number
   )
 }
 
-function Home({ stats, go, signedIn, canSignIn, onSignIn, p, replace, reset }: {
+function Home({ stats, go, signedIn, canSignIn, onSignIn, p, replace, reset, upTo, onImport }: {
   stats: { story: number; sideDone: number; enc: number; full: number; next?: Mission }; go: (v: View) => void
   signedIn: boolean; canSignIn: boolean; onSignIn: () => void; p: Progress; replace: (d: Progress) => void; reset: () => void
+  upTo: (m: Mission | null) => void; onImport: () => void
 }) {
+  const [at, setAt] = useState('')
   const [code, setCode] = useState('')
   const [note, setNote] = useState('')
   const exportCode = () => { const c = btoa(JSON.stringify(p)); navigator.clipboard?.writeText(c); setCode(c); setNote('Backup code copied.') }
@@ -156,6 +178,24 @@ function Home({ stats, go, signedIn, canSignIn, onSignIn, p, replace, reset }: {
         <Meter label="Side & activities" value={stats.sideDone / side.length} detail={`${stats.sideDone} of ${side.length} done`} onClick={() => go('side')} />
         <Meter label="100% estimate" value={stats.full} detail="Each checklist row weighted equally" onClick={() => go('checklist')} />
       </div>
+      <section className="panel quick">
+        <h2>Catch up fast</h2>
+        <p className="muted">Skip the ticking. Pick the mission you are on and everything before it is marked done, or read your counts from a screenshot.</p>
+        <div className="row">
+          <select value={at} onChange={e => setAt(e.target.value)} aria-label="The story mission you are on now">
+            <option value="">I'm currently on…</option>
+            {chapters.map((c, ci) => {
+              const list = missions.filter(m => m.ch === ci)
+              return list.length ? <optgroup key={ci} label={`${c.n}: ${c.title}`}>{list.map(m => <option key={m.id} value={m.id}>{m.no}. {m.name}</option>)}</optgroup> : null
+            })}
+            <option value="all">I finished the story</option>
+          </select>
+          <button className="btn" disabled={!at} onClick={() => { upTo(at === 'all' ? null : missions.find(m => m.id === at)!); setAt('') }}>Mark everything before it done</button>
+        </div>
+        <div className="row" style={{ marginTop: 8 }}>
+          <button className="btn ghost" onClick={onImport}>📷 Fill the 100% checklist from a screenshot</button>
+        </div>
+      </section>
       <section className="panel">
         <h2>Backup and restore</h2>
         <p className="muted">Move progress between browsers without an account, or keep a copy.</p>
@@ -171,11 +211,8 @@ function Home({ stats, go, signedIn, canSignIn, onSignIn, p, replace, reset }: {
   )
 }
 
-function Tick({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
-  return <button className={'tick' + (on ? ' on' : '')} role="checkbox" aria-checked={on} aria-label={label} onClick={onClick}>{on ? '✓' : ''}</button>
-}
-
-function Story({ p, q, spoil, hideDone, toggle, markMany, next }: { p: Progress; q: string; spoil: boolean; hideDone: boolean; toggle: (id: string) => void; markMany: (ids: string[], on: boolean) => void; next?: Mission }) {
+function Story({ p, q, spoil, hideDone, toggle, markMany, next, upTo }: { p: Progress; q: string; spoil: boolean; hideDone: boolean; toggle: (id: string) => void; markMany: (ids: string[], on: boolean) => void; next?: Mission; upTo: (m: Mission | null) => void }) {
+  const idx = next ? missions.indexOf(next) : missions.length
   return (
     <>
       {chapters.map((c, ci) => {
@@ -200,6 +237,7 @@ function Story({ p, q, spoil, hideDone, toggle, markMany, next }: { p: Progress;
                         {WHO[m.who] && <span className={'tag ' + m.who}>{WHO[m.who]}</span>}
                         {m.patched && <span className="tag fix">Patched</span>}
                         {next?.id === m.id && <span className="tag nx">Up next</span>}
+                        {!p.m[m.id] && missions.indexOf(m) > idx && <button className="link small here" onClick={() => upTo(m)} title="Mark every mission before this one done">I'm up to here</button>}
                       </div>
                       {spoil && m.summary && <p className="sum">{m.summary}</p>}
                       {m.tip && !hidden && <p className={'tip' + (m.checked ? ' ok' : '')}><b>{m.checked ? 'Checked tip' : 'Our tip'}:</b> {m.tip}</p>}
@@ -245,10 +283,13 @@ function SideList({ p, q, spoil, hideDone, toggle }: { p: Progress; q: string; s
   )
 }
 
-function Checklist({ p, q, setCount }: { p: Progress; q: string; setCount: (id: string, n: number) => void }) {
+function Checklist({ p, q, setCount, onImport }: { p: Progress; q: string; setCount: (id: string, n: number) => void; onImport: () => void }) {
   return (
     <>
-      <p className="muted">These are the in-game 100% completion rows. Type your in-game count, or use − and +. The overall figure is an estimate because Rockstar's weighting is not public.</p>
+      <div className="row intro">
+        <p className="muted">These are the in-game 100% completion rows. Type your in-game count, use − and +, or read them all from a screenshot. The overall figure is an estimate because Rockstar's weighting is not public.</p>
+        <button className="btn" onClick={onImport}>📷 Fill from screenshot</button>
+      </div>
       {groups.map(g => {
         const rows = checklist.filter(r => r.group === g && has(q, r.label, r.note))
         if (!rows.length) return null
@@ -273,40 +314,6 @@ function Checklist({ p, q, setCount }: { p: Progress; q: string; setCount: (id: 
                   </li>
                 )
               })}
-            </ul>
-          </section>
-        )
-      })}
-    </>
-  )
-}
-
-function Encounters({ p, q, hideDone, toggle }: { p: Progress; q: string; hideDone: boolean; toggle: (id: string) => void }) {
-  const [cat, setCat] = useState(-1)
-  return (
-    <>
-      <div className="chips" role="group" aria-label="Encounter type">
-        <button className={cat === -1 ? 'on' : ''} onClick={() => setCat(-1)}>All</button>
-        {encounterCats.map((c, i) => <button key={c} className={cat === i ? 'on' : ''} onClick={() => setCat(i)}>{c}</button>)}
-      </div>
-      {encounterCats.map((c, ci) => {
-        if (cat !== -1 && cat !== ci) return null
-        const all = encounters.filter(e => e.cat === ci)
-        const list = all.filter(e => has(q, e.name, e.where, e.reward) && !(hideDone && p.e[e.id]))
-        if (!list.length) return null
-        return (
-          <section key={c} className="chapter">
-            <h2>{c} <span className="count">{all.filter(e => p.e[e.id]).length}/{all.length}</span></h2>
-            <ul className="items">
-              {list.map(e => (
-                <li key={e.id} className={p.e[e.id] ? 'done' : ''}>
-                  <Tick on={!!p.e[e.id]} onClick={() => toggle(e.id)} label={e.name} />
-                  <div>
-                    <div className="name">{e.name}</div>
-                    <div className="muted small">📍 {e.where}{e.reward && <> · <b>{e.reward}</b></>}</div>
-                  </div>
-                </li>
-              ))}
             </ul>
           </section>
         )
