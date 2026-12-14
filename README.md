@@ -2,6 +2,12 @@
 
 A free web app for GTA 6 players: story mission guide with spoiler switch, side missions, the in-game 100% checklist, and a random encounter tracker. Players can use it without an account (saved in the browser) or sign in with Google, Discord or an email link to sync progress across devices.
 
+Shortcuts so players don't have to tick everything by hand:
+
+- **I'm up to here**: pick the story mission you're on (Overview, or the link on any later mission) and every mission before it is marked done. An Undo appears for 8 seconds.
+- **Fill from screenshot**: add screenshots of the in-game completion/stats list and the 100% checklist counts are read from them. Text recognition runs in the browser with tesseract.js (loaded on first use from jsDelivr, a few MB); images never leave the device. Players review the numbers before applying.
+- **Encounter finder**: filter random encounters by area, time of day and character, sort by cash reward, and see which areas have the most left.
+
 Fan-made, not affiliated with Rockstar Games or Take-Two.
 
 ## Stack
@@ -33,5 +39,7 @@ npm run dev
 3. Deploy, then put the final URL into Supabase step 3.
 
 ## Data
+
+Encounters carry `areas`, `time` (`night` or `any`), `who` (`J`, `L` or empty for either) and `unlock`, which drive the finder filters. Only set `time` or `who` when a source says so.
 
 Content lives in `src/data/content.json`. Keep ids stable (`s<chapter>-<n>` story, `o<chapter>-<n>` side, `e<category>-<n>` encounters, checklist row ids), because saved progress refers to them.
