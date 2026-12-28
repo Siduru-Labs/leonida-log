@@ -38,6 +38,12 @@ npm run dev
 2. Add environment variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_AUTH_PROVIDERS` (for example `google,discord`).
 3. Deploy, then put the final URL into Supabase step 3.
 
+## Visitor analytics
+
+Page views are counted with [Vercel Web Analytics](https://vercel.com/docs/analytics) (no cookies). Turn it on once: Vercel project > **Analytics** > **Enable**, then redeploy. The same page shows visitors, page views, referrers, countries and devices.
+
+`src/main.tsx` removes the query string and hash from every reported URL, because sign-in links carry tokens there. Keep that filter when changing the setup. Switching tabs inside the app does not change the URL, so it is not counted as a new page view.
+
 ## Data
 
 Encounters carry `areas`, `time` (`night` or `any`), `who` (`J`, `L` or empty for either) and `unlock`, which drive the finder filters. Only set `time` or `who` when a source says so.
