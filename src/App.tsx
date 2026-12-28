@@ -2,12 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { chapters, checklist, encounters, groups, missions, side, type Mission, type Row, type Side } from './content'
 import Finder from './Finder'
 import ImportStats from './ImportStats'
+import { pageOf, PAGES, SITE, viewAt, type View } from './pages'
 import { clean, useProgress, useSession, type Progress, type SyncState } from './progress'
 import { providers, supabase } from './supabase'
 import { has, Tick } from './ui'
 
-type View = 'home' | 'story' | 'side' | 'checklist' | 'encounters'
-const VIEWS: [View, string][] = [['home', 'Overview'], ['story', 'Story'], ['side', 'Side & activities'], ['checklist', '100% checklist'], ['encounters', 'Random encounters']]
 const WHO: Record<string, string> = { J: 'Jason', L: 'Lucia' }
 const PROVIDER_NAMES: Record<string, string> = { google: 'Google', discord: 'Discord', twitch: 'Twitch', github: 'GitHub', apple: 'Apple' }
 
@@ -21,11 +20,11 @@ function usePref<T>(key: string, init: T) {
   return [v, setV] as const
 }
 
-export default function App() {
+export default function App({ initialView }: { initialView: View }) {
   const { session, ready } = useSession()
   const prog = useProgress(session)
   const { p } = prog
-  const [view, setView] = usePref<View>('gta6web-view', 'home')
+  const [view, setView] = useState<View>(initialView)
   const [spoil, setSpoil] = usePref('gta6web-spoil', false)
   const [hideDone, setHideDone] = usePref('gta6web-hide', false)
   const [q, setQ] = useState('')
@@ -56,21 +55,44 @@ export default function App() {
     return { story, sideDone, enc, full, next }
   }, [p])
 
-  const go = (v: View) => { setView(v); setQ(''); window.scrollTo({ top: 0 }) }
+  // Every section has its own URL; the back and forward buttons move between them.
+  const page = pageOf(view)
+  const go = (v: View) => {
+    const { path } = pageOf(v)
+    if (path !== window.location.pathname) window.history.pushState(null, '', path)
+    setView(v); setQ(''); window.scrollTo({ top: 0 })
+  }
+  const link = (v: View) => ({
+    href: pageOf(v).path,
+    onClick: (e: React.MouseEvent) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return // let the browser open a new tab
+      e.preventDefault(); go(v)
+    },
+  })
+  useEffect(() => {
+    const back = () => { setView(viewAt(window.location.pathname)); setQ('') }
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [])
+  useEffect(() => {
+    document.title = page.title
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', SITE + page.path)
+  }, [page])
 
   return (
     <>
       <header className="top">
         <div className="wrap bar">
-          <button className="brand" onClick={() => go('home')}><span className="sun" />Leonida Log</button>
+          <a className="brand" {...link('home')}><span className="sun" />Leonida Log</a>
           <Account session={session} ready={ready} sync={prog.sync} onSignIn={() => setSignIn(true)} onSignOut={prog.signOutLocal} />
         </div>
         <nav className="wrap tabs" aria-label="Sections">
-          {VIEWS.map(([v, label]) => <button key={v} className={view === v ? 'on' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)}>{label}</button>)}
+          {PAGES.map(({ view: v, label }) => <a key={v} className={view === v ? 'on' : ''} aria-current={view === v ? 'page' : undefined} {...link(v)}>{label}</a>)}
         </nav>
       </header>
 
       <main className="wrap">
+        {view !== 'home' && <div className="head"><h1>{page.h1}</h1>{page.intro && <p className="muted">{page.intro}</p>}</div>}
         {view !== 'home' && (
           <div className="tools">
             <input type="search" placeholder="Search…" value={q} onChange={e => setQ(e.target.value)} aria-label="Search this section" />
@@ -166,7 +188,7 @@ function Home({ stats, go, signedIn, canSignIn, onSignIn, p, replace, reset, upT
   return (
     <>
       <section className="hero">
-        <h1>Track every mission, encounter and 100% task in GTA 6</h1>
+        <h1>{pageOf('home').h1}</h1>
         {stats.next
           ? <p>Next story mission: <b>{stats.next.name}</b> ({chapters[stats.next.ch].n}). <button className="link" onClick={() => go('story')}>Open the guide</button></p>
           : <p><b>Story complete.</b> Time to hunt random encounters and the 100% list.</p>}
@@ -233,7 +255,7 @@ function Story({ p, q, spoil, hideDone, toggle, markMany, next, upTo }: { p: Pro
                   <li key={m.id} className={(p.m[m.id] ? 'done ' : '') + (next?.id === m.id ? 'next' : '')}>
                     <Tick on={!!p.m[m.id]} onClick={() => toggle(m.id)} label={m.name} />
                     <div>
-                      <div className="name"><span className="no">{m.no}</span><span className={hidden ? 'blur' : ''}>{m.name}</span>
+                      <div className="name"><span className="no">{m.no}</span><span className={hidden ? 'blur' : ''} data-nosnippet={hidden ? '' : undefined}>{m.name}</span>
                         {WHO[m.who] && <span className={'tag ' + m.who}>{WHO[m.who]}</span>}
                         {m.patched && <span className="tag fix">Patched</span>}
                         {next?.id === m.id && <span className="tag nx">Up next</span>}

@@ -38,6 +38,10 @@ npm run dev
 2. Add environment variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_AUTH_PROVIDERS` (for example `google,discord`).
 3. Deploy, then put the final URL into Supabase step 3.
 
+## Search engines
+
+Each section has its own URL, defined with its title and description in `src/pages.ts`. `npm run build` runs `scripts/prerender.mjs`, which writes a ready-made HTML file for every section plus `sitemap.xml` and `robots.txt`. All pages name https://gta.sidurulabs.com as the canonical address, so the vercel.app copy does not compete with it. To add a section, add it to `PAGES`; the sitemap follows.
+
 ## Data
 
 Encounters carry `areas`, `time` (`night` or `any`), `who` (`J`, `L` or empty for either) and `unlock`, which drive the finder filters. Only set `time` or `who` when a source says so.
