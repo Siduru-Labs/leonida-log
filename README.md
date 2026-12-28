@@ -42,7 +42,7 @@ npm run dev
 
 Page views are counted with [Vercel Web Analytics](https://vercel.com/docs/analytics) (no cookies). Turn it on once: Vercel project > **Analytics** > **Enable**, then redeploy. The same page shows visitors, page views, referrers, countries and devices.
 
-`src/main.tsx` removes the query string and hash from every reported URL, because sign-in links carry tokens there. Keep that filter when changing the setup. Switching tabs inside the app does not change the URL, so it is not counted as a new page view.
+`src/main.tsx` removes the query string and hash from every reported URL, because sign-in links carry tokens there. Keep that filter when changing the setup. The path is kept, so a page view is counted on each load and each time the path changes.
 
 ## Data
 
